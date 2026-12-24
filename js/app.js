@@ -1,9 +1,9 @@
 // Vietnam · Mai 2027 — Hauptprogramm (Login, Router, Ansichten)
-import { parseHeader, deriveKey, decryptWith, fetchBuf, storedKey, storeKey, forgetKey } from './crypto.js?v=9e28eddd';
-import { nightsLabel, esc, S, inline, paras, icon, CATS, MODES, normVariante, normAllgemein, kapitelListe, renderBlock, readerPages, gmapsSearch, gmapsDir, addDays, fmtDate, fmtDateLong, linkBtn, creditLine } from './shared.js?v=9e28eddd';
-import { svgMap, legendHtml } from './geo.js?v=9e28eddd';
-import { mountRouteMap, mountDayMap, destroyMaps } from './map.js?v=9e28eddd';
-import { renderPlan, loadPlan, onBeforePrint } from './plan.js?v=9e28eddd';
+import { parseHeader, deriveKey, decryptWith, fetchBuf, storedKey, storeKey, forgetKey } from './crypto.js?v=11535c2b';
+import { nightsLabel, esc, S, inline, paras, icon, CATS, MODES, normVariante, normAllgemein, kapitelListe, renderBlock, readerPages, gmapsSearch, gmapsDir, addDays, fmtDate, fmtDateLong, linkBtn, creditLine } from './shared.js?v=11535c2b';
+import { svgMap, legendHtml } from './geo.js?v=11535c2b';
+import { mountRouteMap, mountDayMap, destroyMaps } from './map.js?v=11535c2b';
+import { renderPlan, loadPlan, onBeforePrint } from './plan.js?v=11535c2b';
 
 const VER = new URL(import.meta.url).searchParams.get('v') || '';
 const $ = (s, r = document) => r.querySelector(s);

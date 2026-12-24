@@ -1,6 +1,6 @@
 // „Mein Plan“: bearbeitbare Kopie einer Variante, gespeichert im Browser (localStorage).
-import { esc, icon, planTage, fmtDate, fmtDateLong, addDays, isoDate, gmapsSearch } from './shared.js?v=9e28eddd';
-import { planWorkbook } from './excel.js?v=9e28eddd';
+import { esc, icon, planTage, fmtDate, fmtDateLong, addDays, isoDate, gmapsSearch } from './shared.js?v=11535c2b';
+import { planWorkbook } from './excel.js?v=11535c2b';
 
 const KEY = (id) => `vn27.plan.${id}`;
 let uid = 0;

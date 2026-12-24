@@ -263,6 +263,7 @@ export function normAllgemein(raw) {
 // Kapitel aus allgemein.json in fester Reihenfolge, unbekannte Schlüssel hinten an
 export const KAPITEL = [
   { key: 'reisestil', id: 'reisestil', titel: 'So reist ihr' },
+  { key: 'reiseplanung', id: 'planung', titel: 'Reiseplanung Schritt für Schritt' },
   { key: 'anreise_allgemein', id: 'anreise', titel: 'Anreise und Gabelflug' },
   { key: 'unterwegs_im_land', id: 'unterwegs', titel: 'Unterwegs im Land' },
   { key: 'geld_sim_apps', id: 'geld', titel: 'Geld, SIM und Apps' },
