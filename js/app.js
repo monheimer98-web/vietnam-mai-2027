@@ -1,9 +1,9 @@
 // Vietnam · Mai 2027 — Hauptprogramm (Login, Router, Ansichten)
-import { parseHeader, deriveKey, decryptWith, fetchBuf, storedKey, storeKey, forgetKey } from './crypto.js?v=11535c2b';
-import { nightsLabel, esc, S, inline, paras, icon, CATS, MODES, normVariante, normAllgemein, kapitelListe, renderBlock, readerPages, gmapsSearch, gmapsDir, addDays, fmtDate, fmtDateLong, linkBtn, creditLine } from './shared.js?v=11535c2b';
-import { svgMap, legendHtml } from './geo.js?v=11535c2b';
-import { mountRouteMap, mountDayMap, destroyMaps } from './map.js?v=11535c2b';
-import { renderPlan, loadPlan, onBeforePrint } from './plan.js?v=11535c2b';
+import { parseHeader, deriveKey, decryptWith, fetchBuf, storedKey, storeKey, forgetKey } from './crypto.js?v=d156feb4';
+import { nightsLabel, esc, S, inline, paras, icon, CATS, MODES, normVariante, normAllgemein, kapitelListe, renderBlock, readerPages, gmapsSearch, gmapsDir, addDays, fmtDate, fmtDateLong, linkBtn, creditLine } from './shared.js?v=d156feb4';
+import { svgMap, legendHtml } from './geo.js?v=d156feb4';
+import { mountRouteMap, mountDayMap, destroyMaps } from './map.js?v=d156feb4';
+import { renderPlan, loadPlan, onBeforePrint } from './plan.js?v=d156feb4';
 
 const VER = new URL(import.meta.url).searchParams.get('v') || '';
 const $ = (s, r = document) => r.querySelector(s);
@@ -84,11 +84,12 @@ const nights = (v) => v.orte.reduce((s, o) => s + (o.naechte || 0), 0);
 function shell(app) {
   const D = state.D;
   app.innerHTML = `<header class="topbar" id="topbar"><a class="brand" href="#/start"><span class="seal">${icon('lotus')}</span><span>Vietnam · Mai 2027</span></a>
-    <nav class="nav" aria-label="Hauptmenü">${D.order.map((id) => `<a href="#/v/${id}" data-nav="v/${id}">Variante ${esc(id.toUpperCase())}</a>`).join('')}<a href="#/r/w" data-nav="r/w">Gut zu wissen</a><a href="#/plan" data-nav="plan">Mein Plan</a></nav>
-    <button class="menu-btn" id="menu-btn" aria-label="Menü öffnen" aria-expanded="false" aria-controls="drawer">${icon('inhalt')}</button></header>
+    <nav class="nav" aria-label="Hauptmenü">${D.order.map((id) => `<a href="#/v/${id}" data-nav="v/${id}">Variante ${esc(id.toUpperCase())}</a>`).join('')}<a href="#/r/w" data-nav="r/w">Gut zu wissen</a><a href="#/plan" data-nav="plan">Mein Plan</a><a href="#/anleitung" data-nav="anleitung">So geht's</a></nav>
+    <div class="tb-right"><a class="tb-dl" href="#/downloads" data-nav="downloads">${icon('download')}<span>PDFs<em> &amp; Downloads</em></span></a>
+    <button class="menu-btn" id="menu-btn" aria-label="Menü öffnen" aria-expanded="false" aria-controls="drawer">${icon('inhalt')}</button></div></header>
     <div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Menü"><div class="drawer-bg" data-close></div><div class="drawer-panel">
       <button class="menu-btn close" data-close aria-label="Menü schließen">${icon('schliessen')}</button>
-      <nav><a href="#/start"><small></small>Übersicht</a>${D.order.map((id) => `<a href="#/v/${id}"><small>${esc(id.toUpperCase())}</small>${esc(D.v[id].titel)}</a>`).join('')}<a href="#/r/w"><small></small>Gut zu wissen</a><a href="#/plan"><small></small>Mein Plan</a><a href="#/widmung"><small></small>Widmung</a></nav>
+      <nav><a href="#/start"><small></small>Übersicht</a>${D.order.map((id) => `<a href="#/v/${id}"><small>${esc(id.toUpperCase())}</small>${esc(D.v[id].titel)}</a>`).join('')}<a href="#/r/w"><small></small>Gut zu wissen</a><a href="#/plan"><small></small>Mein Plan</a><a href="#/downloads"><small></small>PDFs &amp; Downloads</a><a href="#/anleitung"><small></small>So funktioniert's</a><a href="#/widmung"><small></small>Widmung</a></nav>
       <div class="drawer-foot"><button class="linklike" id="logout">${icon('ausloggen')} Abmelden auf diesem Gerät</button></div></div></div>
     <main id="view" tabindex="-1"></main>`;
   const dr = $('#drawer');
@@ -116,6 +117,11 @@ function shell(app) {
   document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('ok'); }, true);
   document.addEventListener('error', (e) => { if (e.target.tagName === 'IMG') { e.target.closest('.ph')?.insertAdjacentHTML('beforeend', `<div class="ph-empty">${icon('lotus')}</div>`); } }, true);
   document.addEventListener('click', onDownloadClick);
+  document.addEventListener('click', (e) => {
+    const sc = e.target.closest('[data-scroll]');
+    if (sc) { const el = document.getElementById(sc.dataset.scroll); if (el) { e.preventDefault(); el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }
+    if (e.target.closest('.js-logout')) { forgetKey(); sessionStorage.removeItem('vn27.gesehen'); location.hash = ''; location.reload(); }
+  });
 }
 
 const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' }) : null;
@@ -133,7 +139,7 @@ function route() {
   destroyMaps();
   document.body.classList.remove('reading');
   const tb = $('#topbar'); tb.dataset.solid = '0'; tb.classList.remove('hide');
-  document.querySelectorAll('.nav a').forEach((n) => n.classList.toggle('on', h.startsWith(n.dataset.nav)));
+  document.querySelectorAll('.nav a, .tb-dl').forEach((n) => n.classList.toggle('on', h.startsWith(n.dataset.nav)));
   let title = 'Vietnam · Mai 2027';
   const keepScroll = a === 'r' && state.lastReader === b;
   if (a === 'widmung') { viewWidmung(view); sessionStorage.setItem('vn27.gesehen', '1'); }
@@ -141,6 +147,8 @@ function route() {
   else if (a === 'r' && (b === 'w' || D.v[b])) { viewReader(view, b, c); }
   else if (a === 'plan' && D.v[b]) { tb.dataset.solid = '1'; renderPlan(view, D.v[b], D); title = 'Mein Plan · Vietnam'; }
   else if (a === 'plan') { tb.dataset.solid = '1'; viewPlanChoose(view); title = 'Mein Plan · Vietnam'; }
+  else if (a === 'downloads') { tb.dataset.solid = '1'; viewDownloads(view); title = 'PDFs & Downloads · Vietnam'; }
+  else if (a === 'anleitung') { tb.dataset.solid = '1'; viewAnleitung(view); title = "So funktioniert's · Vietnam"; }
   else viewStart(view);
   state.lastReader = a === 'r' ? b : null;
   tb.classList.toggle('solid', window.scrollY > 40 || tb.dataset.solid === '1');
@@ -159,7 +167,7 @@ function viewWidmung(view) {
     <div class="ornament">${icon('stern')}</div>
     <div class="widmung-text">${paras(w.text || 'In den freien Tagen zwischen den Jahren ist genau die richtige Zeit, um von der nächsten großen Reise zu träumen. Hier ist eine, für euch ausgearbeitet.')}</div>
     ${w.gruss ? `<p class="widmung-gruss">${inline(w.gruss)}</p>` : '<div style="height:24px"></div>'}
-    <a class="btn" href="#/start">Zur Reise ${icon('pfeil')}</a></div></section>`;
+    <div class="btns" style="justify-content:center"><a class="btn" href="#/start">Zur Reise ${icon('pfeil')}</a><a class="btn btn-ghost" href="#/anleitung">So funktioniert die Seite</a></div></div></section>`;
 }
 
 // ---------- Start ----------
@@ -178,12 +186,14 @@ function viewStart(view) {
       <p class="eyebrow eyebrow-light">Vietnam · Mai 2027</p>
       <h1>${vs.length === 1 ? 'Eine Reise durch Vietnam' : `${['', 'Ein', 'Zwei', 'Drei', 'Vier'][vs.length] || vs.length} Wege durch Vietnam`}</h1>
       <p class="lead">Zwei Wochen im Mai, selbst organisiert, mit Zug, Boot und hier und da einem Fahrer. Blättert durch die Routen, vergleicht und übernehmt euren Favoriten als eigenen Plan.</p>
-      <div class="btns"><a class="btn btn-light" href="#varianten">Die Routen ansehen</a><a class="btn btn-ghost" style="--fg:#fff" href="#/widmung">Widmung</a></div>
+      <div class="btns"><a class="btn btn-light" href="#/start" data-scroll="varianten">Die Routen ansehen</a><a class="btn btn-ghost" style="--fg:#fff" href="#/downloads">${icon('download')}PDFs herunterladen</a></div>
+      <p class="hero-help"><a href="#/anleitung">${icon('info')}Neu hier? So funktioniert die Seite</a></p>
     </div><span class="scroll-cue" aria-hidden="true"></span></section>
     ${D.g.reisestil ? `<section class="section intro"><div class="wrap narrow rv"><p class="eyebrow">So reist ihr</p>${paras(D.g.reisestil).replace('<p>', '<p class="lead big">')}</div></section>` : ''}
     <section class="section" id="varianten"><div class="wrap">
       <div class="section-head rv"><p class="eyebrow">Zur Auswahl</p><h2>Eure Routen</h2><p class="muted narrow" style="margin-left:0">Jede Route ist zwei Wochen lang, mit Abflug an einem Samstag. Tippt eine Karte an, um sie zu öffnen.</p></div>
       <div class="vcards">${vs.map((v, i) => `<a class="vcard rv" style="transition-delay:${i * 90}ms" href="#/v/${v.id}">${pic(heroFoto(v), { sizes: '(min-width:720px) 33vw, 100vw' })}${v.id === 'a' ? '<span class="tag-main">Hauptroute</span>' : ''}<span class="letter"><small>Variante</small>${esc(v.buchstabe)}</span><div class="vcard-in"><h3>${esc(v.titel)}</h3><p>${esc(v.untertitel)}</p><span class="more">Ansehen ${icon('pfeil')}</span></div></a>`).join('')}</div>
+      <a class="dl-band rv" href="#/downloads"><span class="fi">PDF</span><span><b>Lieber auf Papier oder am PC?</b><span>Jede Route gibt es als PDF zum Ausdrucken, dazu Excel-Plan und Karte für Google My Maps.</span></span><span class="go">Zu den Downloads ${icon('pfeil')}</span></a>
     </div></section>
     ${vs.length > 1 && cmp.length ? `<section class="section"><div class="wrap"><div class="section-head rv"><p class="eyebrow">Im Vergleich</p><h2>Welche passt zu euch?</h2></div>
       <div class="compare rv">${cmp.map(([lab, f]) => `<div class="cmp-row"><h3>${esc(lab)}</h3><div class="cmp-cells">${vs.map((v) => `<div class="cmp-cell"><b>${esc(v.buchstabe)}</b><span>${f(v) || '<span class="muted">–</span>'}</span></div>`).join('')}</div></div>`).join('')}</div></div></section>` : ''}
@@ -194,7 +204,7 @@ function viewStart(view) {
 }
 function footer() {
   return `<footer class="foot"><div class="wrap"><a class="brand" href="#/start"><span class="seal">${icon('lotus')}</span><span>Vietnam · Mai 2027</span></a>
-    <div class="foot-links"><a href="#/r/w/quellen">Quellen</a><a href="#/r/w/bilder">Bildnachweis</a><a href="#/widmung">Widmung</a></div>
+    <div class="foot-links"><a href="#/r/w/quellen">Quellen</a><a href="#/r/w/bilder">Bildnachweis</a><a href="#/downloads">PDFs &amp; Downloads</a><a href="#/anleitung">So funktioniert's</a><a href="#/widmung">Widmung</a><button type="button" class="linklike js-logout">Abmelden auf diesem Gerät</button></div>
     <small>Karten: Leaflet, Kartengrundlage und Satellitenbilder © Esri und Mitwirkende (u. a. OpenStreetMap). Alle Angaben ohne Gewähr; Fahrpläne und Einreiseregeln bitte vor der Reise prüfen.${state.D.built ? ` Stand ${esc(state.D.built)}.` : ''}</small></div></footer>`;
 }
 
@@ -207,18 +217,45 @@ function anreiseCard(v) {
     ${paras(a.warum)}${a.tipps.length ? `<ul class="fine-list">${a.tipps.map((t) => `<li>${inline(t)}</li>`).join('')}</ul>` : ''}
     ${bt.abflug ? `<div class="termin"><b>Beispieltermin:</b> ${esc(bt.abflug)}${bt.rueckkehr ? ` bis ${esc(bt.rueckkehr)}` : ''}${bt.hinweis ? `<br>${inline(bt.hinweis)}` : ''}</div>` : ''}</div>`;
 }
-function downloads(v) {
+function dlItems(v) {
   const f = state.D.files[v.id] || {};
-  const items = [
+  return [
     f.pdf && { k: 'pdf', lab: 'PDF', t: 'Reisebuch als PDF', s: 'Zum Lesen, Ausdrucken und Weitergeben' },
     f.xlsx && { k: 'xlsx', lab: 'XLSX', t: 'Reiseplan für Excel', s: 'Ein Startdatum, alle Tage rechnen sich aus' },
     f.kml && { k: 'kml', lab: 'KML', t: 'Karte für Google My Maps', s: 'Route und Hotspots zum Importieren' },
   ].filter(Boolean);
+}
+const dlBtns = (v, items) => `<div class="dl-grid">${items.map((i) => `<button type="button" class="dl rv" data-dl="${v.id}:${i.k}"><span class="fi">${i.lab}</span><span><b>${esc(i.t)}</b><span>${esc(i.s)}</span></span>${icon('download', 'ic dl-ic')}</button>`).join('')}</div>`;
+const MYMAPS = `<details class="howto rv"><summary>So kommt die Karte in Google My Maps</summary><ol><li>Die KML-Datei oben herunterladen.</li><li>Am PC <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">google.com/maps/d</a> öffnen und mit dem Google-Konto anmelden.</li><li>„Neue Karte erstellen“, dann in der Ebene auf „Importieren“ klicken und die KML-Datei auswählen.</li><li>Fertig: Route und Hotspots erscheinen auf der Karte. Die Karte findet ihr danach auch in der Google-Maps-App unter „Gespeichert“ → „Karten“.</li></ol></details>`;
+function downloads(v) {
+  const items = dlItems(v), f = state.D.files[v.id] || {};
   if (!items.length) return '';
-  return `<section class="section"><div class="wrap"><div class="section-head rv"><p class="eyebrow">Zum Mitnehmen</p><h2>Herunterladen</h2></div>
-    <div class="dl-grid">${items.map((i) => `<button type="button" class="dl rv" data-dl="${v.id}:${i.k}"><span class="fi">${i.lab}</span><span><b>${esc(i.t)}</b><span>${esc(i.s)}</span></span></button>`).join('')}</div>
-    ${f.kml ? `<details class="howto rv"><summary>So kommt die Karte in Google My Maps</summary><ol><li>Die KML-Datei oben herunterladen.</li><li>Am PC <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">google.com/maps/d</a> öffnen und mit dem Google-Konto anmelden.</li><li>„Neue Karte erstellen“, dann in der Ebene auf „Importieren“ klicken und die KML-Datei auswählen.</li><li>Fertig: Route und Hotspots erscheinen auf der Karte. Die Karte findet ihr danach auch in der Google-Maps-App unter „Gespeichert“ → „Karten“.</li></ol></details>` : ''}
+  return `<section class="section" id="downloads"><div class="wrap"><div class="section-head rv"><p class="eyebrow">Zum Mitnehmen</p><h2>Herunterladen</h2></div>
+    ${dlBtns(v, items)}${f.kml ? MYMAPS : ''}
   </div></section>`;
+}
+function viewDownloads(view) {
+  const D = state.D;
+  view.innerHTML = `<header class="plan-head"><div class="wrap"><p class="eyebrow">Zum Mitnehmen</p><h1>PDFs &amp; Downloads</h1><p>Jede Route als Reisebuch zum Ausdrucken, als Excel-Plan zum Weiterplanen am PC und als Karte für Google My Maps. Einfach antippen, die Datei wird gespeichert.</p></div></header>
+    <section class="section" style="padding-top:34px"><div class="wrap">${D.order.map((id) => { const v = D.v[id], items = dlItems(v); return items.length ? `<div class="dl-var"><h2><span class="letter-s">${esc(v.buchstabe)}</span><span>${v.id === 'a' ? '<small>Hauptroute</small>' : ''}${esc(v.titel)}</span></h2>${dlBtns(v, items)}</div>` : ''; }).join('')}
+      ${MYMAPS}
+      <div class="note" style="margin-top:28px"><p><b>Wo landen die Dateien?</b> Am PC im Ordner „Downloads“. Am iPhone fragt Safari kurz nach, dann liegen sie in der App „Dateien“ unter „Downloads“; am Android-Handy in „Dateien“ oder „Downloads“.</p><p style="margin-top:8px">Euren eigenen, bearbeiteten Plan speichert ihr unter <a href="#/plan">„Mein Plan“</a> als Excel.</p></div>
+    </div></section>${footer()}`;
+}
+function viewAnleitung(view) {
+  const step = (n, ic, t, body, link) => `<li class="hstep rv"><span class="hnum">${n}</span><div><h3>${icon(ic)}${t}</h3>${body}${link || ''}</div></li>`;
+  view.innerHTML = `<header class="plan-head"><div class="wrap"><p class="eyebrow">Anleitung</p><h1>So funktioniert's</h1><p>Die Seite funktioniert am Handy und am PC. Zum Stöbern reicht das Handy, zum Planen ist der PC bequemer. In sieben Schritten kennt ihr alles.</p></div></header>
+    <section class="section" style="padding-top:34px"><div class="wrap narrow"><ol class="hsteps">
+      ${step(1, 'lotus', 'Routen ansehen', '<p>Auf der Startseite stehen drei Routen. Variante A ist die Hauptroute, B und C sind Alternativen. Unter „Welche passt zu euch?“ seht ihr sie im Vergleich. Tippt eine Route an, um sie zu öffnen.</p>', '<a class="btn btn-s" href="#/start">Zur Startseite</a>')}
+      ${step(2, 'buch', 'Durchblättern', '<p>Mit „Reise durchblättern“ lest ihr die Route wie ein Buch: erst der Auftakt, dann jeder Ort und jeder Tag. Am Handy wischt ihr nach links und rechts, am PC nehmt ihr die Pfeiltasten oder die Pfeile unten. Über „Inhalt“ springt ihr direkt zu einem Tag.</p>')}
+      ${step(3, 'karte', 'Die Karte', '<p>Jede Route hat eine Karte mit allen Hotspots. Tippt einen Punkt an: Dann seht ihr Foto, kurze Beschreibung und einen Knopf, der den Ort in Google Maps öffnet. Oben filtert ihr nach Natur, Tieren, Aussicht und mehr, „Vollbild“ macht die Karte groß. Auf jeder Tagesseite gibt es außerdem die Tagesroute in Google Maps.</p>')}
+      ${step(4, 'zug', 'Züge, Busse und Boote', '<p>Bei jedem Tag steht unter „Unterwegs“, wie ihr weiterkommt, mit direkten Links zum Buchen. Was ihr vor der Reise reservieren solltet, steht bei jeder Route gesammelt unter „Vorab buchen“. Den Zeitplan von Weihnachten bis zum Abflug findet ihr unter „Gut zu wissen“ → „Reiseplanung Schritt für Schritt“.</p>', '<a class="btn btn-s btn-ghost" href="#/r/w/k-planung">Reiseplanung Schritt für Schritt</a>')}
+      ${step(5, 'plan', 'Plan übernehmen', '<p>Gefällt euch eine Route, tippt ihr auf „Plan übernehmen“. Dann wählt ihr euer Abflugdatum, und alle Tage bekommen ihr echtes Datum. Ihr könnt Programmpunkte abhaken oder streichen, eigene ergänzen und Notizen schreiben.</p><p>Der Plan wird nur in diesem Browser auf diesem Gerät gespeichert. Für den PC: „Excel“ tippen, dann habt ihr den ganzen Plan als Tabelle. Mit „Sicherung“ nehmt ihr ihn auf ein anderes Gerät mit.</p>', '<a class="btn btn-s" href="#/plan">Zu „Mein Plan“</a>')}
+      ${step(6, 'download', 'PDFs und Downloads', '<p>Oben rechts ist immer der Knopf „PDFs“. Dort gibt es jede Route als Reisebuch zum Ausdrucken, als Excel-Plan und als Karte für Google My Maps. Die PDFs enthalten alles, was auch hier steht.</p>', '<a class="btn btn-s" href="#/downloads">Zu den Downloads</a>')}
+      ${step(7, 'info', 'Anmelden und Abmelden', '<p>Mit „Auf diesem Gerät merken“ müsst ihr das Passwort nur einmal eingeben. Auf einem fremden Gerät lasst ihr das Häkchen weg. Abmelden geht ganz unten auf jeder Seite.</p><p>Tipp fürs Handy: Im Browser „Zum Home-Bildschirm“ wählen, dann habt ihr die Reise wie eine App.</p>')}
+    </ol>
+    <div class="note" style="margin-top:34px"><p><b>Noch ein Hinweis:</b> Gebucht ist noch nichts. Preise und Fahrpläne für Mai 2027 gibt es oft erst kurz vorher; Stellen mit „bitte prüfen“ schaut ihr am besten beim Buchen noch einmal nach.</p></div>
+    </div></section>${footer()}`;
 }
 function viewVariante(view, v, sub) {
   const D = state.D;
@@ -227,7 +264,7 @@ function viewVariante(view, v, sub) {
   view.innerHTML = `<section class="hero">${pic(heroFoto(v), { eager: true, credit: true })}<div class="hero-in">
       <p class="eyebrow eyebrow-light">Variante ${esc(v.buchstabe)}${v.id === 'a' ? ' · Hauptroute' : ''}</p>
       <h1>${esc(v.titel)}</h1>${v.untertitel ? `<p class="sub">${esc(v.untertitel)}</p>` : ''}
-      <div class="btns">${firstDay || v.orte.length ? `<a class="btn btn-light" href="#/r/${v.id}/auftakt">${icon('buch')}Reise durchblättern</a>` : ''}<a class="btn btn-ghost" style="--fg:#fff" href="#/plan/${v.id}">${icon('plan')}Plan übernehmen</a></div>
+      <div class="btns">${firstDay || v.orte.length ? `<a class="btn btn-light" href="#/r/${v.id}/auftakt">${icon('buch')}Reise durchblättern</a>` : ''}<a class="btn btn-ghost" style="--fg:#fff" href="#/plan/${v.id}">${icon('plan')}Plan übernehmen</a>${state.D.files[v.id]?.pdf ? `<button type="button" class="btn btn-ghost" style="--fg:#fff" data-dl="${v.id}:pdf">${icon('download')}<b>PDF herunterladen</b></button>` : ''}</div>
     </div><span class="scroll-cue" aria-hidden="true"></span></section>
     <section class="section"><div class="wrap"><div class="intro-grid">
       <div class="rv">${v.teaser ? `<p class="lead" style="font-size:1.45rem">${inline(v.teaser)}</p>` : ''}
@@ -360,7 +397,7 @@ function renderPage(p, v, ctx, pages, idx) {
     const all = Object.entries(D.fotos).filter(([, f]) => f && (f.autor || f.lizenz || f.quelle));
     return `<div class="pg pg-wide"><p class="eyebrow">Anhang</p><h1>Bildnachweis</h1><p class="muted">Alle Fotos stehen unter freien Lizenzen. Herzlichen Dank an die Fotografinnen und Fotografen.</p>
       ${all.length ? `<div class="credits">${all.map(([n, f]) => `<figure>${pic(n, { sizes: '200px', alt: '' })}<span>${esc(f.caption)}</span><br>${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(creditLine(f) || 'Quelle')}</a>` : esc(creditLine(f))}${f.lizenz_url ? ` · <a href="${esc(f.lizenz_url)}" target="_blank" rel="noopener">Lizenz</a>` : ''}</figure>`).join('')}</div>` : '<p class="muted">Noch keine Bildnachweise hinterlegt.</p>'}
-      ${v ? `<div class="end-cta"><h2>Gute Reise!</h2><p>Chúc thượng lộ bình an.</p><div class="btns"><a class="btn btn-light" href="#/plan/${v.id}">${icon('plan')}Plan übernehmen</a><a class="btn btn-ghost" style="--fg:#fff" href="#/v/${v.id}">Zur Übersicht</a></div></div>` : ''}</div>`;
+      ${v ? `<div class="end-cta"><h2>Gute Reise!</h2><p>Chúc thượng lộ bình an.</p><div class="btns"><a class="btn btn-light" href="#/plan/${v.id}">${icon('plan')}Plan übernehmen</a>${state.D.files[v.id]?.pdf ? `<button type="button" class="btn btn-ghost" style="--fg:#fff" data-dl="${v.id}:pdf">${icon('download')}<b>PDF herunterladen</b></button>` : ''}<a class="btn btn-ghost" style="--fg:#fff" href="#/v/${v.id}">Zur Übersicht</a></div></div>` : ''}</div>`;
   }
   return '';
 }

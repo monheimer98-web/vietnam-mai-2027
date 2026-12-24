@@ -1,7 +1,7 @@
 // Reiseplan als Excel-Arbeitsmappe: ein Startdatum, alle Daten per Formel.
 // Gemeinsam genutzt vom Build (vorgefertigte Datei) und von „Mein Plan“ im Browser.
-import { writeXlsx, dateSerial } from './xlsx.js?v=11535c2b';
-import { MODES, CATS, gmapsSearch, planTage } from './shared.js?v=11535c2b';
+import { writeXlsx, dateSerial } from './xlsx.js?v=d156feb4';
+import { MODES, CATS, gmapsSearch, planTage } from './shared.js?v=d156feb4';
 
 const START = '$C$4'; // Zelle mit dem Startdatum auf Blatt „Reiseplan“
 const ref = `Reiseplan!${START}`;
