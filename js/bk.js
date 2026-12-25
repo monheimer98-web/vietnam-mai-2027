@@ -1,7 +1,7 @@
 // „Meine Reiseplanung“: Route wählen, Richtung, Nächte, Tage anpassen, prüfen, als PDF/Word mitnehmen.
-import { esc, S, A, inline, paras, icon, CATS, MODES, gmapsSearch, gmapsDir, fmtDate, fmtDateLong, slug, WD } from './shared.js?v=d12cf4c8';
-import * as L from './bk-logik.js?v=d12cf4c8';
-import { svgMap } from './geo.js?v=d12cf4c8';
+import { esc, S, A, inline, paras, icon, CATS, MODES, gmapsSearch, gmapsDir, fmtDate, fmtDateLong, slug, WD } from './shared.js?v=f97c3f30';
+import * as L from './bk-logik.js?v=f97c3f30';
+import { svgMap } from './geo.js?v=f97c3f30';
 
 let C = null; // { D, K, V, pic, foto }
 const PFX = 'vn27.reise.';
@@ -81,8 +81,14 @@ function closeSheet() {
 }
 
 // ---------- Drag & Drop (Griff), mit Tastatur-Alternative ----------
-function sortable(root, sel, { group = () => 'g', onDrop }) {
+function sortable(root, sel, opts) {
+  // nur einmal je Ansicht anhängen; spätere Aufrufe tauschen nur die Einstellungen aus
+  const first = !root.__sortOpts;
+  root.__sortOpts = { sel, group: opts.group || (() => 'g'), onDrop: opts.onDrop };
+  if (!first) return;
   root.addEventListener('pointerdown', (e) => {
+    const { sel, group, onDrop } = root.__sortOpts;
+    if (e.button > 0) return;
     const h = e.target.closest('.drag'); if (!h || !root.contains(h)) return;
     const item = h.closest('[data-sort]'); if (!item) return;
     const list = item.parentElement;
@@ -118,6 +124,7 @@ function sortable(root, sel, { group = () => 'g', onDrop }) {
     document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
   });
   root.addEventListener('keydown', (e) => {
+    const { onDrop } = root.__sortOpts;
     const h = e.target.closest('.drag'); if (!h) return;
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
@@ -471,7 +478,7 @@ function wegHtml(t, uid) {
 function tabTage() {
   const R = E.R;
   const chips = R.stationen.map((s) => `<button type="button" class="chip" data-jump="${esc(s.uid)}">${esc(s.o?.name)}</button>`).join('');
-  let h = `<div class="tab-intro"><div><h2>Tage planen</h2><p class="muted">Jeder Tag ist schon mit dem Vorschlag gefüllt. Tauscht ${icon('tauschen', 'ic inl')}, löscht ${icon('muell', 'ic inl')} oder fügt hinzu ${icon('plus', 'ic inl')}, ganz wie ihr mögt. Uhrzeiten könnt ihr eintragen, müsst ihr aber nicht.</p></div>
+  let h = `<div class="tab-intro"><div><h2>Tage planen</h2><p class="muted">Jeder Tag ist schon mit dem Vorschlag gefüllt. Tauscht ${icon('tauschen', 'ic inl')}, löscht ${icon('muell', 'ic inl')} oder fügt hinzu ${icon('plus', 'ic inl')}, ganz wie ihr mögt. Uhrzeiten könnt ihr eintragen, müsst ihr aber nicht.</p><p class="hl-legende"><span class="hl-star">${icon('stern')}</span><b>Höhepunkt:</b> Das ist an diesem Ort etwas Besonderes, das ihr nicht verpassen solltet.</p></div>
     <div class="tab-tools"><button type="button" class="btn btn-s btn-ghost" data-hilfe="tage">${icon('info')}So geht's</button></div></div>
     <div class="chips tg-jump">${chips}</div>`;
   const abflug = R.tage.find((t) => t.typ === 'abflug');
@@ -503,7 +510,7 @@ function tagHtml(t, st) {
   return `<article class="tg${open ? ' open' : ''}${t.warnungen.some((w) => w.stufe === 'achtung') ? ' warn' : ''}" id="tag-${esc(t.key)}" data-key="${esc(t.key)}">
     <button type="button" class="tg-head" data-toggle="t:${esc(t.key)}" aria-expanded="${open}">
       <span class="tg-nr"><b>${t.nr}</b><small>${t.datum ? esc(d2(t.datum)) : 'Tag'}</small></span>
-      <span class="tg-t">${typL ? `<small class="typ typ-${t.typ}">${typL}${tr && !tr.flughafen ? ` · ${esc(MODES[tr.art]?.label || '')} ${esc(L.stdText(tr.dauer_min))}` : ''}</small>` : ''}<b>${esc(t.titel)}</b>${open ? '' : `<span class="tg-sum">${esc(t.items.map((x) => x.titel).slice(0, 4).join(' · ')) || 'Noch nichts geplant'}</span>`}</span>
+      <span class="tg-t">${typL ? `<small class="typ typ-${t.typ}">${typL}${tr && !tr.flughafen ? ` · ${esc(MODES[tr.art]?.label || '')} ${esc(L.stdText(tr.dauer_min))}` : ''}</small>` : ''}<b>${esc(t.titel)}</b>${t.items.some((x) => x.highlight) ? `<span class="tg-hl" title="Höhepunkte an diesem Tag">${icon('stern')}${t.items.filter((x) => x.highlight).length}</span>` : ''}${open ? '' : `<span class="tg-sum">${esc(t.items.map((x) => x.titel).slice(0, 4).join(' · ')) || 'Noch nichts geplant'}</span>`}</span>
       <span class="tg-bar">${zeitBar(t)}</span>${icon('pfeil', 'ic chev')}
     </button>
     ${open ? `<div class="tg-body">
@@ -683,13 +690,13 @@ function picker(key, swapUid) {
     vt.alternativen?.forEach((a, i) => cands.push({ id: `alt:${vt.nr}:${i}`, gruppe: 'Alternativen aus der Route', titel: a.titel || 'Alternative', text: a.text, kurz: S(a.text).split(/(?<=[.!?])\s/)[0], dauer: 120, make: () => ({ uid: L.uid(), zeit: '', v: { titel: a.titel || 'Alternative', text: a.text, tipp: '', ort: null }, dauer_min: 120 }) }));
   }
   // 2. Katalog
-  for (const a of C.K.aktVon[t.ort] || []) cands.push({ id: `k:${a.id}`, gruppe: `Weitere Ideen in und um ${ortName}`, titel: a.titel, text: a.text, kurz: a.kurz, dauer: L.aktDauer(a, t.ort), akt: a, make: () => ({ uid: L.uid(), akt: a.id, zeit: '' }) });
+  for (const a of C.K.aktVon[t.ort] || []) cands.push({ id: `k:${a.id}`, gruppe: a.highlight ? `Höhepunkte in und um ${ortName}` : `Weitere Ideen in und um ${ortName}`, titel: a.titel, text: a.text, kurz: a.kurz, dauer: L.aktDauer(a, t.ort), akt: a, make: () => ({ uid: L.uid(), akt: a.id, zeit: '' }) });
   const uniq = []; const st = new Set();
   for (const c of cands) { const k = slug(c.titel); if (st.has(k)) continue; st.add(k); uniq.push(c); }
   const gruppen = [...new Set(uniq.map((c) => c.gruppe))];
   const swap = swapUid ? findItem(swapUid).it : null;
   const catChips = [...new Set(uniq.map((c) => c.akt?.kategorie).filter(Boolean))];
-  const html = `<p class="muted">${swap ? `Ersetzt „${esc(titelVon(swap))}“ an ${esc(L.tagLabel(t))}.` : `Für ${esc(L.tagLabel(t))} in ${esc(ortName)}. Noch Zeit: ${esc(L.stdText(Math.max(0, t.frei_min - t.zeit_min)))}.`}</p>
+  const html = `<p class="muted">${swap ? `Ersetzt „${esc(titelVon(swap))}“ an ${esc(L.tagLabel(t))}.` : `Für ${esc(L.tagLabel(t))} in ${esc(ortName)}. Noch Zeit: ${esc(L.stdText(Math.max(0, t.frei_min - t.zeit_min)))}`}</p>
     <div class="pk-tools"><input type="search" class="pk-q" placeholder="Suchen …" aria-label="Suchen">${catChips.length > 1 ? `<div class="chips">${catChips.map((k) => `<button type="button" class="chip" data-cat="${k}" aria-pressed="false"><span class="dot" style="--c:${CATS[k].color}"></span>${esc(CATS[k].label)}</button>`).join('')}</div>` : ''}</div>
     ${gruppen.map((g) => `<div class="pk-g" data-g><h4>${esc(g)}</h4><ul class="pk-list">${uniq.filter((c) => c.gruppe === g).map((c) => `<li class="pk" data-pk="${esc(c.id)}" data-cat="${c.akt?.kategorie || ''}" data-q="${esc(slug(`${c.titel} ${c.kurz}`))}">
       <div class="pk-t"><b>${c.akt?.highlight ? `<span class="hl-star">${icon('stern')}</span>` : ''}${esc(c.titel)}</b><span>${esc(S(c.kurz).slice(0, 160))}</span><small>${esc([L.stdText(c.dauer), c.akt?.tageszeit && c.akt.tageszeit !== 'flexibel' ? c.akt.tageszeit : '', c.zeit || '', c.akt && !c.akt.selbst ? 'mit Anbieter' : ''].filter(Boolean).join(' · '))}${inPlan.has(c.titel) ? ` · <em>schon an Tag ${tagOf(c.titel)}</em>` : ''}</small></div>
@@ -775,7 +782,7 @@ function fotoBlock(name) { const f = C.D.foto(name); return f ? `<figure class="
 function detailOrt(id) {
   const o = L.ortDaten(C.K, C.V, id, E.p?.basis?.v);
   const akts = (C.K.aktVon[id] || []).slice(0, 14);
-  detail(o.name, `Ort${o.region ? ` · ${o.region}` : ''}`, `${fotoBlock(o.foto)}${paras(o.text)}${o.wohnen ? `<p class="wohnen"><b>Schön wohnen:</b> ${inline(o.wohnen)}</p>` : ''}<p class="muted small">Empfohlen: ${nN(o.min || 1)} bis ${nN(o.max || 4)}, ideal ${nN(o.ideal || 2)}.</p>${akts.length ? `<h4>Was man hier machen kann</h4><ul class="det-list">${akts.map((a) => `<li><b>${a.highlight ? `<span class="hl-star">${icon('stern')}</span>` : ''}${esc(a.titel)}</b><span>${esc(a.kurz)}</span><small>${esc(L.stdText(L.aktDauer(a, id)))}</small></li>`).join('')}</ul>` : ''}${o.lat != null ? `<p><a class="lbtn" href="${esc(gmapsSearch({ lat: o.lat, lng: o.lng, gmaps: o.name }))}" target="_blank" rel="noopener">${icon('pin')}${esc(o.name)} in Google Maps</a></p>` : ''}`);
+  detail(o.name, `Ort${o.region ? ` · ${o.region}` : ''}`, `${fotoBlock(o.foto)}${paras(o.text)}${o.wohnen ? `<p class="wohnen"><b>Schön wohnen:</b> ${inline(o.wohnen)}</p>` : ''}${(() => { const hs = (C.K.aktVon[o.id] || []).filter((a) => a.highlight).slice(0, 8); return hs.length ? `<h3 class="det-h">Höhepunkte in und um ${esc(o.name)}</h3><ul class="det-list">${hs.map((a) => `<li><b><span class="hl-star">${icon('stern')}</span>${esc(a.titel)}</b>${a.kurz ? `<span>${esc(a.kurz)}</span>` : ''}</li>`).join('')}</ul>` : ''; })()}<p class="muted small">Empfohlen: ${nN(o.min || 1)} bis ${nN(o.max || 4)}, ideal ${nN(o.ideal || 2)}.</p>${akts.length ? `<h4>Was man hier machen kann</h4><ul class="det-list">${akts.map((a) => `<li><b>${a.highlight ? `<span class="hl-star">${icon('stern')}</span>` : ''}${esc(a.titel)}</b><span>${esc(a.kurz)}</span><small>${esc(L.stdText(L.aktDauer(a, id)))}</small></li>`).join('')}</ul>` : ''}${o.lat != null ? `<p><a class="lbtn" href="${esc(gmapsSearch({ lat: o.lat, lng: o.lng, gmaps: o.name }))}" target="_blank" rel="noopener">${icon('pin')}${esc(o.name)} in Google Maps</a></p>` : ''}`);
 }
 function aktHtml(a, ort) {
   const x = L.aktAb(a, ort);

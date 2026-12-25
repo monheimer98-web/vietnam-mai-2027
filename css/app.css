@@ -1007,3 +1007,14 @@ body.sheet-open { overflow: hidden; }
   .rp-tabs .bk-lang { display: none; } .rp-tabs .bk-kurz { display: inline; }
 }
 body.rp-dock-on .toast { bottom: calc(84px + var(--safe-b)); }
+.hl-legende { display: flex; align-items: center; gap: 6px; margin-top: 10px !important; font-size: .9rem; color: var(--ink-2); }
+.tg-hl { display: inline-flex; align-items: center; gap: 3px; margin-left: 8px; padding: 1px 8px 1px 5px; border-radius: 999px; background: #F6EEDD; color: #8A6A2A; font: 700 .74rem var(--sans); vertical-align: .2em; }
+.tg-hl .ic { width: 13px; height: 13px; fill: currentColor; color: var(--gold); }
+.tg-t b { display: inline; }
+.tg-t .tg-sum { display: block; }
+.det-h { font-size: 1.15rem; margin: 18px 0 8px; }
+.tg-t .typ { display: block; }
+.tg-t b { hyphens: manual; -webkit-hyphens: manual; }
+.hl-legende { display: block !important; }
+.hl-legende .hl-star { margin-right: 4px; }
+.hl-legende b { margin-right: 4px; hyphens: none; -webkit-hyphens: none; }

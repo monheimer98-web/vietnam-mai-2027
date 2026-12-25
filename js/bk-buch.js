@@ -9,10 +9,10 @@
 // Content-Security-Policy der Seite, Inline-Skripte laufen dort nicht. Deshalb verdrahtet
 // buchOeffnen den Druckknopf und die Seiten-Verdichtung von außen (buchFit); das Inline-Skript
 // im Dokument greift nur dort, wo keine CSP gilt (etwa beim Test mit Chrome headless).
-import { esc, S, A, inline, paras, icon, MODES, WD, gmapsSearch, gmapsDir, fmtDate, fmtDateLong, creditLine, normQuellen } from './shared.js?v=d12cf4c8';
-import { svgMap, legendHtml } from './geo.js?v=d12cf4c8';
-import { DRUCK_CSS, FIT_CSS, FIT_JS, FONT } from './druck-css.js?v=d12cf4c8';
-import { stdText } from './bk-logik.js?v=d12cf4c8';
+import { esc, S, A, inline, paras, icon, MODES, WD, gmapsSearch, gmapsDir, fmtDate, fmtDateLong, creditLine, normQuellen } from './shared.js?v=f97c3f30';
+import { svgMap, legendHtml } from './geo.js?v=f97c3f30';
+import { DRUCK_CSS, FIT_CSS, FIT_JS, FONT } from './druck-css.js?v=f97c3f30';
+import { stdText } from './bk-logik.js?v=f97c3f30';
 
 const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const toDate = (d) => { const x = d instanceof Date ? d : typeof d === 'string' && d ? new Date(d) : null; return x && !isNaN(x) ? x : null; };
@@ -224,7 +224,7 @@ export function buchHtml(R, ctx = {}) {
         x.akt && S(x.akt.bitte_pruefen) ? `<p class="tipp"><b>Bitte prüfen:</b> ${inline(x.akt.bitte_pruefen)}</p>` : '',
         x.ort && gmapsSearch(x.ort) ? `<p class="pl"><a href="${esc(gmapsSearch(x.ort))}">${icon('pin')} ${esc(x.ort.name || 'Karte')}</a></p>` : '',
       ].join('');
-      return `<li><span class="z">${esc(zeit)}</span><div><h3>${esc(S(x.titel) || 'Programmpunkt')}</h3>${paras(x.text)}${extra}</div></li>`;
+      return `<li><span class="z">${esc(zeit)}</span><div><h3>${x.highlight ? '<span style="color:#B8862F">★</span> ' : ''}${esc(S(x.titel) || 'Programmpunkt')}</h3>${paras(x.text)}${extra}</div></li>`;
     }).join('');
     const ein = vt && S(vt.einleitung) && !t.angepasst ? paras(vt.einleitung).replace('<p>', '<p class="lead">') : '';
     const leer = !items.length ? `<p class="frei">${t.typ === 'voll' ? 'Heute ohne festes Programm: Zeit zum Bummeln, Baden oder Ausruhen.' : t.typ === 'abflug' ? 'Langstreckenflug nach Vietnam, meist mit einem Umstieg.' : 'Noch kein Programm geplant.'}</p>` : '';

@@ -1,6 +1,6 @@
 // Reise-Baukasten: Katalog, Wege, Tagesplan, Prüfung und Bewertung.
 // Reine Logik ohne DOM, läuft im Browser und in Node (Tests, PDF-Bau).
-import { S, A, normCat, normMode, addDays, isoDate, WD } from './shared.js?v=d12cf4c8';
+import { S, A, normCat, normMode, addDays, isoDate, WD } from './shared.js?v=f97c3f30';
 
 const num = (x) => { const n = typeof x === 'string' ? parseFloat(x.replace(',', '.')) : x; return Number.isFinite(n) ? n : null; };
 const clamp = (x, a = 0, b = 100) => Math.max(a, Math.min(b, x));
@@ -260,6 +260,33 @@ export function ortDaten(K, V, id, basisId) {
   if (!k && !vo) return { id, name: id, lat: null, lng: null, min: 1, ideal: 2, max: 6, text: '', wohnen: '', foto: '', kurz: '' };
   return { ...(k || { id, region: '', min: 1, ideal: vo.naechte || 2, max: 6, flughafen: '', flughafen_min: 60, kategorien: [], kurz: '' }), name: k?.name || vo.name, lat: k?.lat ?? vo.lat, lng: k?.lng ?? vo.lng, text: vo?.einleitung || k?.text || '', wohnen: vo?.wohnen || k?.wohnen || '', foto: vo?.foto || k?.foto || '' };
 }
+
+// Höhepunkte: vorgeschlagene Tagespunkte bekommen einen Stern, wenn sie einem Höhepunkt
+// der Route oder einem Höhepunkt im Ortskatalog entsprechen
+const HL_STOP = new Set(['und', 'oder', 'mit', 'der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'zum', 'zur', 'vom', 'von', 'nach', 'über', 'durch', 'auf', 'aus', 'bei', 'ins', 'ihr', 'euch', 'am', 'im', 'an', 'in']);
+const hlNorm = (x) => S(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+const hlTok = (x) => hlNorm(x).split(/[^a-z0-9äöüß]+/).filter((w) => w.length >= 4 && !HL_STOP.has(w));
+const HL_ALLG = new Set(['abend', 'abends', 'morgen', 'morgens', 'morgenlicht', 'mittag', 'sonnenuntergang', 'sonnenaufgang', 'altstadt', 'fluss', 'markt', 'strand', 'boot', 'zurück', 'weiter', 'letzte', 'erster', 'ersten', 'stunde', 'goldene', 'fahrer', 'fahrrad', 'zimmer', 'essen', 'abendessen', 'frühstück', 'hotel', 'bummel', 'spaziergang', 'tempel', 'pagode', 'kaiserstadt', 'stadt', 'dorf', 'insel', 'bucht', 'hafen', 'bahnhof', 'licht', 'lichter', 'phong', 'hanoi', 'saigon', 'bình', 'binh', 'ankommen', 'ausruhen', 'delta', 'aussichtspunkt', 'abendlicht', 'hinein']);
+const hlCache = new WeakMap();
+function hlQuellen(K, V, vid, ort) {
+  let c = hlCache.get(K); if (!c) hlCache.set(K, (c = {}));
+  const key = `${vid}|${ort}`;
+  if (c[key]) return c[key];
+  const varTexte = A(V[vid]?.highlights).map((h) => hlNorm(typeof h === 'string' ? h : h.titel));
+  const varWorte = [...new Set(varTexte.flatMap(hlTok))].filter((w) => w.length >= 5 && !HL_ALLG.has(w));
+  const kat = (K.aktVon[ort] || []).filter((a) => a.highlight).map((a) => { const kopf = hlTok(S(a.titel).split(/[,:(]/)[0]); return { kopf, lang: kopf.filter((w) => w.length >= 10) }; });
+  return (c[key] = { varTexte, varWorte, kat });
+}
+function istHighlight(K, V, vid, ort, titel) {
+  const tok = hlTok(titel);
+  if (!tok.length) return false;
+  const q = hlQuellen(K, V, vid, ort);
+  const set = new Set(tok);
+  if (tok.length >= 2 && q.varTexte.some((h) => tok.every((w) => h.includes(w)))) return true;
+  if (tok.some((w) => w.length >= 5 && !HL_ALLG.has(w) && q.varWorte.some((h) => w === h || (h.length >= 6 && w.startsWith(h)) || (w.length >= 6 && h.startsWith(w))))) return true;
+  return q.kat.some((k) => (k.kopf.length && k.kopf.every((w) => set.has(w))) || k.lang.some((w) => set.has(w)));
+}
+
 export function berechne(K, p, V = {}) {
   const start = startDatum(p);
   const N = p.stationen.reduce((s, x) => s + (x.naechte || 0), 0);
@@ -320,14 +347,14 @@ export function berechne(K, p, V = {}) {
         typ = 'reise'; transfer = R.transfers.find((t) => t.tag === nr && t.nach === st.ort && !t.flughafen) || null;
         frei = Math.max(0, TAG_MIN - (transfer?.dauer_min || 0) - 60);
       }
-      R.tage.push(tagMit(K, p, { nr, key, datum: datum(nr), ort: st.ort, stUid: st.uid, st, j, typ, transfer, frei_min: frei }));
+      R.tage.push(tagMit(K, p, V, { nr, key, datum: datum(nr), ort: st.ort, stUid: st.uid, st, j, typ, transfer, frei_min: frei }));
     }
   });
   if (last) {
     const t = R.transfers.find((x) => x.flughafen === 'ab');
     let frei = 360 - (t?.dauer_min > 90 ? t.dauer_min - 90 : 0);
     if (abZeit != null) { const z = abZeit < 300 ? abZeit + 1440 : abZeit; frei = Math.max(0, Math.min(TAG_MIN, z - 180 - (t?.dauer_min || 60) - 8 * 60)); }
-    R.tage.push(tagMit(K, p, { nr: N + 1, key: 'abreise', datum: datum(N + 1), ort: last.ort, stUid: last.uid, st: R.stationen[R.stationen.length - 1], j: last.naechte, typ: 'abreise', transfer: t || null, frei_min: Math.max(0, frei) }));
+    R.tage.push(tagMit(K, p, V, { nr: N + 1, key: 'abreise', datum: datum(N + 1), ort: last.ort, stUid: last.uid, st: R.stationen[R.stationen.length - 1], j: last.naechte, typ: 'abreise', transfer: t || null, frei_min: Math.max(0, frei) }));
   }
   for (const t of R.tage) {
     const o = t.ort ? ortDaten(K, V, t.ort, p.basis?.v) : null;
@@ -343,7 +370,7 @@ export function berechne(K, p, V = {}) {
   R.buchen = buchliste(K, p, R);
   return R;
 }
-function tagMit(K, p, t) {
+function tagMit(K, p, V, t) {
   const d = p.tage[t.key] || {};
   t.notiz = S(d.notiz);
   t.quelle = d.quelle || null;
@@ -351,7 +378,7 @@ function tagMit(K, p, t) {
   t.items = A(d.items).map((it) => {
     const base = { uid: it.uid, zeit: S(it.zeit), akt: null, anfahrt_min: 0, wie: '', highlight: false, kategorie: null, fremd: false };
     if (it.eigen) return { ...base, typ: 'eigen', titel: S(it.eigen.titel), text: S(it.eigen.text), tipp: '', ort: null, dauer_min: num(it.eigen.dauer_min) || 60 };
-    if (it.v) return { ...base, typ: 'v', titel: it.v.titel, text: it.v.text, tipp: it.v.tipp, ort: it.v.ort, dauer_min: num(it.dauer_min) || 90 };
+    if (it.v) return { ...base, typ: 'v', highlight: istHighlight(K, V, it.v.vid || d.quelle?.v || p.basis?.v, t.ort, it.v.titel), titel: it.v.titel, text: it.v.text, tipp: it.v.tipp, ort: it.v.ort, dauer_min: num(it.dauer_min) || 90 };
     const a = K.akt[it.akt]; if (!a) return null;
     const x = aktAb(a, t.ort);
     return { ...base, typ: 'akt', akt: a, titel: a.titel, text: a.text, tipp: a.tipp, ort: a.lat != null ? { name: a.titel, gmaps: a.gmaps, lat: a.lat, lng: a.lng } : (a.gmaps ? { name: a.titel, gmaps: a.gmaps } : null), dauer_min: aktDauer(a, t.ort), anfahrt_min: x?.anfahrt_min ?? 0, wie: x?.wie || '', highlight: a.highlight, kategorie: a.kategorie, fremd: !x };
@@ -409,8 +436,8 @@ export function pruefe(K, p, R) {
   // 7. Flughäfen
   if (R.flug.gebucht) {
     const an = R.transfers.find((t) => t.flughafen === 'an'), ab = R.transfers.find((t) => t.flughafen === 'ab');
-    if (an && an.dauer_min > 240) add('achtung', 'Erster Ort weit vom Ankunftsflughafen', `Vom Flughafen ${an.apName} bis ${K.orte[an.nach]?.name} sind es ${stdText(an.dauer_min)}. Nach dem langen Flug ist ein näherer erster Ort angenehmer.`, { ansicht: 'route' });
-    if (ab && ab.dauer_min > 240) add('achtung', 'Letzter Ort weit vom Abflughafen', `Von ${K.orte[ab.von]?.name} bis zum Flughafen ${ab.apName} sind es ${stdText(ab.dauer_min)}. Plant den letzten Ort näher am Abflughafen oder fliegt von einem anderen Flughafen zurück.`, { ansicht: 'route' });
+    if (an && an.dauer_min > 240) add('achtung', 'Erster Ort weit vom Ankunftsflughafen', `Vom Flughafen ${an.apName} bis ${K.orte[an.nach]?.name} sind es ${stdText(an.dauer_min)} Nach dem langen Flug ist ein näherer erster Ort angenehmer.`, { ansicht: 'route' });
+    if (ab && ab.dauer_min > 240) add('achtung', 'Letzter Ort weit vom Abflughafen', `Von ${K.orte[ab.von]?.name} bis zum Flughafen ${ab.apName} sind es ${stdText(ab.dauer_min)} Plant den letzten Ort näher am Abflughafen oder fliegt von einem anderen Flughafen zurück.`, { ansicht: 'route' });
     const az = hhmm(p.flug.ab?.zeit); if (az != null && az < 300) add('hinweis', 'Rückflug kurz nach Mitternacht', 'Der Rückflug startet nachts. Der Baukasten plant den Vortag als Abreisetag; für die letzte Nacht braucht ihr kein Zimmer, fragt nach einem späten Check-out.', { ansicht: 'tage', key: 'abreise' });
   }
   // 8. Tage
@@ -423,7 +450,7 @@ export function pruefe(K, p, R) {
       zuVoll++;
       const w = `Tag ${t.nr} ist zu voll`;
       t.warnungen.push({ stufe: 'achtung', text: `Programm ${stdText(t.zeit_min)}, Zeit ${stdText(t.frei_min)}` });
-      add('achtung', w, `Geplant sind ${stdText(t.zeit_min)} Programm, an diesem ${t.typ === 'voll' ? 'Tag' : t.typ === 'reise' ? 'Reisetag' : t.typ === 'ankunft' ? 'Ankunftstag' : 'Abreisetag'} bleiben aber nur ${stdText(t.frei_min)}. Verschiebt etwas auf einen anderen Tag.`, { ansicht: 'tage', key: t.key });
+      add('achtung', w, `Geplant sind ${stdText(t.zeit_min)} Programm, an diesem ${t.typ === 'voll' ? 'Tag' : t.typ === 'reise' ? 'Reisetag' : t.typ === 'ankunft' ? 'Ankunftstag' : 'Abreisetag'} bleiben aber nur ${stdText(t.frei_min)} Verschiebt etwas auf einen anderen Tag.`, { ansicht: 'tage', key: t.key });
     } else if (t.typ === 'voll' && t.zeit_min > ANGENEHM + 60 && (t.angepasst || !t.quelle)) { voll++; t.warnungen.push({ stufe: 'hinweis', text: 'Ein voller Tag' }); }
     if (t.typ === 'voll' && !t.items.length) leer++;
     if (t.datum) for (const it of t.items) if (it.akt?.geschlossen?.includes(WD[t.datum.getUTCDay()])) {
@@ -456,7 +483,7 @@ export function pruefe(K, p, R) {
   const kur = R.tage.some((t) => t.items.some((x) => x.typ === 'v'));
   const erlebnis = clamp((hl / Math.max(1, tageN * 0.55)) * 75 + (kur ? 25 : cats.size * 5));
   const noten = [
-    { id: 'fluss', label: 'Reisefluss', wert: Math.round(fluss), text: zick ? 'Es gibt Umwege auf der Route.' : ersparnis >= 90 ? `Eine andere Reihenfolge spart ${stdText(ersparnis)}.` : 'Die Route läuft ohne Umwege.' },
+    { id: 'fluss', label: 'Reisefluss', wert: Math.round(fluss), text: zick ? 'Es gibt Umwege auf der Route.' : ersparnis >= 90 ? `Eine andere Reihenfolge spart ${stdText(ersparnis)}` : 'Die Route läuft ohne Umwege.' },
     { id: 'fahr', label: 'Fahrzeit', wert: Math.round(fahr), text: `Insgesamt ${stdText(transferMin)} unterwegs, etwa ${Math.round(share * 100)} % der Tageszeit.` },
     { id: 'tempo', label: 'Tempo', wert: Math.round(tempo), text: zuVoll ? `${zuVoll} ${zuVoll === 1 ? 'Tag ist' : 'Tage sind'} zu voll.` : progTage.length ? `Im Schnitt ${stdText(avg)} Programm an vollen Tagen.` : 'Noch keine Tage geplant.' },
     { id: 'erlebnis', label: 'Erlebnis', wert: Math.round(erlebnis), text: kur ? `${R.tage.filter((t) => t.items.length && t.typ !== 'abflug').length} von ${tageN} Tagen mit Programm, viele davon mit einem Höhepunkt.` : `${hl} ${hl === 1 ? 'Höhepunkt' : 'Höhepunkte'}, ${cats.size} verschiedene Arten von Erlebnissen.` },

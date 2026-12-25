@@ -12,9 +12,9 @@
 //
 // Echte Formatvorlagen (Überschrift 1–3, Standard), echte Tabellen und Aufzählungen,
 // klickbare Links, Seitenzahlen, A4, Deutsch. Öffnet sich in Word, Pages und LibreOffice.
-import { S, A, MODES, WD, fmtDate, gmapsSearch } from './shared.js?v=d12cf4c8';
-import { zip } from './xlsx.js?v=d12cf4c8';
-import { stdText } from './bk-logik.js?v=d12cf4c8';
+import { S, A, MODES, WD, fmtDate, gmapsSearch } from './shared.js?v=f97c3f30';
+import { zip } from './xlsx.js?v=f97c3f30';
+import { stdText } from './bk-logik.js?v=f97c3f30';
 
 // ---------- Farben und Maße ----------
 const JADE = '0F4C45', JADE2 = '1C6B60', LACK = 'B3262E', INK = '1F2422', GREY = '6A716D', ZEBRA = 'F4EDE0', LINIE = 'D9CFBC', TIPP = '5B2B33';
@@ -293,6 +293,7 @@ function programmPunkt(D, it, kurz = false) {
   const zeit = S(it.zeit);
   let kopf = '';
   if (zeit) kopf += run(`${zeit}  `, { b: true, color: JADE2 });
+  if (it.highlight) kopf += run('★ ', { b: true, color: 'B8862F' });
   kopf += run(S(it.titel) || 'Programmpunkt', { b: true });
   if (!zeit && it.typ !== 'v' && it.dauer_min) kopf += run(`  (${stdText(it.dauer_min)})`, { color: GREY });
   const out = [bullet(kopf, 0, { keepNext: !kurz && !!(S(it.text) || S(it.tipp)) })];
@@ -473,7 +474,7 @@ export function wordTage(R, ctx = {}) {
   kopfBlock(D, R, ctx, 'Tagesplan', routeText(R));
   const rows = R.tage.map((t) => {
     const prog = [para(run(S(t.titel), { b: true }), { style: 'Tabellentext' })];
-    for (const it of t.items) prog.push(para((S(it.zeit) ? run(`${S(it.zeit)}  `, { b: true, color: JADE2 }) : '') + run(S(it.titel)), { style: 'Tabellentext', ind: 'w:left="113"' }));
+    for (const it of t.items) prog.push(para((S(it.zeit) ? run(`${S(it.zeit)}  `, { b: true, color: JADE2 }) : '') + (it.highlight ? run('★ ', { b: true, color: 'B8862F' }) : '') + run(S(it.titel)), { style: 'Tabellentext', ind: 'w:left="113"' }));
     if (!t.items.length && t.typ === 'voll') prog.push(para(run('Freier Tag', { i: true, color: GREY }), { style: 'Tabellentext' }));
     if (S(t.notiz)) prog.push(para(run('Notiz: ', { b: true }) + inl(D, t.notiz), { style: 'Tabellentext' }));
     const tr = t.transfer;
