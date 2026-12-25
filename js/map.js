@@ -1,6 +1,6 @@
 // Interaktive Karten mit Leaflet (von unpkg, mit SRI). Fällt auf die SVG-Karte zurück.
-import { esc, CATS, MODES, icon, gmapsSearch } from './shared.js?v=d156feb4';
-import { svgMap } from './geo.js?v=d156feb4';
+import { esc, CATS, MODES, icon, gmapsSearch } from './shared.js?v=d12cf4c8';
+import { svgMap } from './geo.js?v=d12cf4c8';
 
 const maps = new Set();
 export function destroyMaps() { for (const m of maps) { try { m.remove(); } catch { /* */ } } maps.clear(); }

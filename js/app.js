@@ -1,9 +1,10 @@
 // Vietnam · Mai 2027 — Hauptprogramm (Login, Router, Ansichten)
-import { parseHeader, deriveKey, decryptWith, fetchBuf, storedKey, storeKey, forgetKey } from './crypto.js?v=d156feb4';
-import { nightsLabel, esc, S, inline, paras, icon, CATS, MODES, normVariante, normAllgemein, kapitelListe, renderBlock, readerPages, gmapsSearch, gmapsDir, addDays, fmtDate, fmtDateLong, linkBtn, creditLine } from './shared.js?v=d156feb4';
-import { svgMap, legendHtml } from './geo.js?v=d156feb4';
-import { mountRouteMap, mountDayMap, destroyMaps } from './map.js?v=d156feb4';
-import { renderPlan, loadPlan, onBeforePrint } from './plan.js?v=d156feb4';
+import { parseHeader, deriveKey, decryptWith, fetchBuf, storedKey, storeKey, forgetKey } from './crypto.js?v=d12cf4c8';
+import { nightsLabel, esc, S, inline, paras, icon, CATS, MODES, normVariante, normAllgemein, kapitelListe, renderBlock, readerPages, gmapsSearch, gmapsDir, addDays, fmtDate, fmtDateLong, linkBtn, creditLine } from './shared.js?v=d12cf4c8';
+import { svgMap, legendHtml } from './geo.js?v=d12cf4c8';
+import { mountRouteMap, mountDayMap, destroyMaps } from './map.js?v=d12cf4c8';
+import { renderPlan, loadPlan, onBeforePrint } from './plan.js?v=d12cf4c8';
+import { initReise, renderReise, hilfe as reiseHilfe } from './bk.js?v=d12cf4c8';
 
 const VER = new URL(import.meta.url).searchParams.get('v') || '';
 const $ = (s, r = document) => r.querySelector(s);
@@ -27,8 +28,8 @@ async function boot() {
     btn.disabled = true; btn.innerHTML = '<span class="spin" aria-hidden="true"></span><span>Wird geöffnet …</span>';
     try {
       const key = await deriveKey(pw.value.trim(), head.salt, head.iter);
-      await open(key, buf);
-      await storeKey(key, head.salt, $('#remember').checked);
+      const remember = $('#remember').checked;
+      await open(key, buf, () => storeKey(key, head.salt, remember));
     } catch (ex) {
       btn.disabled = false; btn.innerHTML = '<span>Öffnen</span>';
       err.textContent = ex && ex.name === 'OperationError' ? 'Das Passwort passt leider nicht. Schaut noch einmal genau auf die Karte, auf Groß- und Kleinschreibung kommt es an.' : 'Das hat nicht geklappt. Bitte die Seite neu laden und noch einmal versuchen.';
@@ -38,27 +39,33 @@ async function boot() {
   });
 }
 
-async function open(key, buf) {
+async function open(key, buf, merken) {
   const plain = await decryptWith(key, buf);
   const json = JSON.parse(new TextDecoder().decode(plain));
+  if (merken) await merken();
   state.key = key;
   state.D = prepare(json);
+  try { initReise({ D: state.D, pic }); } catch (e) { console.warn('Reiseplanung', e); }
   $('#login').remove();
   document.body.classList.remove('is-login');
   const app = $('#app'); app.hidden = false;
-  shell(app);
-  window.addEventListener('hashchange', route);
-  window.addEventListener('beforeprint', onBeforePrint);
-  if (!location.hash || location.hash === '#' || location.hash === '#/') location.replace(sessionStorage.getItem('vn27.gesehen') ? '#/start' : '#/widmung');
-  route();
+  try {
+    shell(app);
+    window.addEventListener('hashchange', route);
+    window.addEventListener('beforeprint', onBeforePrint);
+    if (!location.hash || location.hash === '#' || location.hash === '#/') location.replace(sessionStorage.getItem('vn27.gesehen') ? '#/start' : '#/widmung');
+    route();
+  } catch (e) { console.error('Start', e); }
 }
 
 function prepare(j) {
   const order = (j.order || Object.keys(j.varianten || {})).filter((id) => j.varianten?.[id]);
   const v = {};
-  for (const id of order) { try { v[id] = normVariante(j.varianten[id], id); } catch (e) { console.warn('Variante', id, e); } }
+  for (const id of Object.keys(j.varianten || {})) { try { v[id] = normVariante(j.varianten[id], id); } catch (e) { console.warn('Variante', id, e); } }
+  const umgedreht = {};
+  for (const [id, raw] of Object.entries(j.varianten || {})) { const von = raw?.umgedreht_von; if (von && v[id] && v[von]) { umgedreht[von] = id; v[id].buchstabe = v[von].buchstabe; v[id].umgedreht = von; } }
   const fotos = j.fotos || {};
-  return { order: order.filter((id) => v[id]), v, g: normAllgemein(j.allgemein), fotos, files: j.files || {}, cover: j.cover || '', built: j.built || '', foto: (n) => (n && fotos[String(n).split('/').pop()]) || null };
+  return { order: order.filter((id) => v[id]), v, umgedreht, baukasten: j.baukasten || [], g: normAllgemein(j.allgemein), fotos, files: j.files || {}, cover: j.cover || '', built: j.built || '', foto: (n) => (n && fotos[String(n).split('/').pop()]) || null };
 }
 
 // ---------- Bausteine ----------
@@ -84,12 +91,12 @@ const nights = (v) => v.orte.reduce((s, o) => s + (o.naechte || 0), 0);
 function shell(app) {
   const D = state.D;
   app.innerHTML = `<header class="topbar" id="topbar"><a class="brand" href="#/start"><span class="seal">${icon('lotus')}</span><span>Vietnam · Mai 2027</span></a>
-    <nav class="nav" aria-label="Hauptmenü">${D.order.map((id) => `<a href="#/v/${id}" data-nav="v/${id}">Variante ${esc(id.toUpperCase())}</a>`).join('')}<a href="#/r/w" data-nav="r/w">Gut zu wissen</a><a href="#/plan" data-nav="plan">Mein Plan</a><a href="#/anleitung" data-nav="anleitung">So geht's</a></nav>
+    <nav class="nav" aria-label="Hauptmenü">${D.order.map((id) => `<a href="#/v/${id}" data-nav="v/${id}">Variante ${esc(id.toUpperCase())}</a>`).join('')}<a href="#/r/w" data-nav="r/w">Gut zu wissen</a><a href="#/reise" data-nav="reise">Meine Reiseplanung</a><a href="#/anleitung" data-nav="anleitung">So geht's</a></nav>
     <div class="tb-right"><a class="tb-dl" href="#/downloads" data-nav="downloads">${icon('download')}<span>PDFs<em> &amp; Downloads</em></span></a>
     <button class="menu-btn" id="menu-btn" aria-label="Menü öffnen" aria-expanded="false" aria-controls="drawer">${icon('inhalt')}</button></div></header>
     <div class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Menü"><div class="drawer-bg" data-close></div><div class="drawer-panel">
       <button class="menu-btn close" data-close aria-label="Menü schließen">${icon('schliessen')}</button>
-      <nav><a href="#/start"><small></small>Übersicht</a>${D.order.map((id) => `<a href="#/v/${id}"><small>${esc(id.toUpperCase())}</small>${esc(D.v[id].titel)}</a>`).join('')}<a href="#/r/w"><small></small>Gut zu wissen</a><a href="#/plan"><small></small>Mein Plan</a><a href="#/downloads"><small></small>PDFs &amp; Downloads</a><a href="#/anleitung"><small></small>So funktioniert's</a><a href="#/widmung"><small></small>Widmung</a></nav>
+      <nav><a href="#/start"><small></small>Übersicht</a>${D.order.map((id) => `<a href="#/v/${id}"><small>${esc(id.toUpperCase())}</small>${esc(D.v[id].titel)}</a>`).join('')}<a href="#/r/w"><small></small>Gut zu wissen</a><a href="#/reise"><small></small>Meine Reiseplanung</a><a href="#/downloads"><small></small>PDFs &amp; Downloads</a><a href="#/anleitung"><small></small>So funktioniert's</a><a href="#/widmung"><small></small>Widmung</a></nav>
       <div class="drawer-foot"><button class="linklike" id="logout">${icon('ausloggen')} Abmelden auf diesem Gerät</button></div></div></div>
     <main id="view" tabindex="-1"></main>`;
   const dr = $('#drawer');
@@ -132,6 +139,7 @@ function after(view) {
 
 // ---------- Router ----------
 function route() {
+  document.body.classList.remove('rp-split', 'rp-dock-on');
   const D = state.D;
   const h = location.hash.replace(/^#\/?/, '');
   const [a, b, c] = h.split('/');
@@ -147,6 +155,7 @@ function route() {
   else if (a === 'r' && (b === 'w' || D.v[b])) { viewReader(view, b, c); }
   else if (a === 'plan' && D.v[b]) { tb.dataset.solid = '1'; renderPlan(view, D.v[b], D); title = 'Mein Plan · Vietnam'; }
   else if (a === 'plan') { tb.dataset.solid = '1'; viewPlanChoose(view); title = 'Mein Plan · Vietnam'; }
+  else if (a === 'reise') { tb.dataset.solid = '1'; renderReise(view, [a, b, c]); title = 'Meine Reiseplanung · Vietnam'; }
   else if (a === 'downloads') { tb.dataset.solid = '1'; viewDownloads(view); title = 'PDFs & Downloads · Vietnam'; }
   else if (a === 'anleitung') { tb.dataset.solid = '1'; viewAnleitung(view); title = "So funktioniert's · Vietnam"; }
   else viewStart(view);
@@ -186,9 +195,13 @@ function viewStart(view) {
       <p class="eyebrow eyebrow-light">Vietnam · Mai 2027</p>
       <h1>${vs.length === 1 ? 'Eine Reise durch Vietnam' : `${['', 'Ein', 'Zwei', 'Drei', 'Vier'][vs.length] || vs.length} Wege durch Vietnam`}</h1>
       <p class="lead">Zwei Wochen im Mai, selbst organisiert, mit Zug, Boot und hier und da einem Fahrer. Blättert durch die Routen, vergleicht und übernehmt euren Favoriten als eigenen Plan.</p>
-      <div class="btns"><a class="btn btn-light" href="#/start" data-scroll="varianten">Die Routen ansehen</a><a class="btn btn-ghost" style="--fg:#fff" href="#/downloads">${icon('download')}PDFs herunterladen</a></div>
+      <div class="btns"><a class="btn btn-light" href="#/start" data-scroll="varianten">Die Routen ansehen</a><a class="btn btn-red" href="#/reise">${icon('route')}Meine Reiseplanung</a><a class="btn btn-ghost" style="--fg:#fff" href="#/downloads">${icon('download')}PDFs</a></div>
       <p class="hero-help"><a href="#/anleitung">${icon('info')}Neu hier? So funktioniert die Seite</a></p>
     </div><span class="scroll-cue" aria-hidden="true"></span></section>
+    <section class="section big-tiles-sec"><div class="wrap"><div class="big-tiles">
+      <a class="big-tile bt-plan rv" href="#/reise"><span class="bt-ic">${icon('route')}</span><span class="bt-t"><small>Neu</small><b>Meine Reiseplanung</b><span>Route wählen, Richtung umdrehen, Nächte und Tage anpassen. Wird automatisch gespeichert, am Ende als PDF oder Word.</span></span><span class="bt-go">Jetzt planen ${icon('pfeil')}</span></a>
+      <a class="big-tile bt-help rv" href="#/anleitung"><span class="bt-ic">${icon('info')}</span><span class="bt-t"><small>Anleitung</small><b>So geht's</b><span>Schritt für Schritt erklärt: Routen, Karte, Reiseplanung, PDFs und Word.</span></span><span class="bt-go">Ansehen ${icon('pfeil')}</span></a>
+    </div></div></section>
     ${D.g.reisestil ? `<section class="section intro"><div class="wrap narrow rv"><p class="eyebrow">So reist ihr</p>${paras(D.g.reisestil).replace('<p>', '<p class="lead big">')}</div></section>` : ''}
     <section class="section" id="varianten"><div class="wrap">
       <div class="section-head rv"><p class="eyebrow">Zur Auswahl</p><h2>Eure Routen</h2><p class="muted narrow" style="margin-left:0">Jede Route ist zwei Wochen lang, mit Abflug an einem Samstag. Tippt eine Karte an, um sie zu öffnen.</p></div>
@@ -199,7 +212,7 @@ function viewStart(view) {
       <div class="compare rv">${cmp.map(([lab, f]) => `<div class="cmp-row"><h3>${esc(lab)}</h3><div class="cmp-cells">${vs.map((v) => `<div class="cmp-cell"><b>${esc(v.buchstabe)}</b><span>${f(v) || '<span class="muted">–</span>'}</span></div>`).join('')}</div></div>`).join('')}</div></div></section>` : ''}
     ${kaps.length ? `<section class="section"><div class="wrap"><div class="section-head rv"><p class="eyebrow">Für alle Routen</p><h2>Gut zu wissen</h2></div>
       <div class="tiles">${kaps.map((k, i) => `<a class="tile rv" href="#/r/w/k-${k.id}"><span class="n">${String(i + 1).padStart(2, '0')}</span><b>${esc(k.titel)}</b></a>`).join('')}</div></div></section>` : ''}
-    <section class="section"><div class="wrap narrow"><div class="end-cta rv"><p class="eyebrow eyebrow-light c" style="justify-content:center">Mein Plan</p><h2>Aus einer Route euren Plan machen</h2><p>Startdatum wählen, abhaken, ergänzen, Notizen schreiben und als Excel am PC weiterplanen.</p><div class="btns"><a class="btn btn-light" href="#/plan">Zu „Mein Plan“</a></div></div></div></section>
+    <section class="section"><div class="wrap narrow"><div class="end-cta rv"><p class="eyebrow eyebrow-light c" style="justify-content:center">Meine Reiseplanung</p><h2>Aus einer Route eure Reise machen</h2><p>Route und Richtung wählen, Nächte und Tage anpassen, prüfen lassen und als PDF oder Word mitnehmen.</p><div class="btns"><a class="btn btn-light" href="#/reise">Zur Reiseplanung</a></div></div></div></section>
     ${footer()}`;
 }
 function footer() {
@@ -237,9 +250,9 @@ function downloads(v) {
 function viewDownloads(view) {
   const D = state.D;
   view.innerHTML = `<header class="plan-head"><div class="wrap"><p class="eyebrow">Zum Mitnehmen</p><h1>PDFs &amp; Downloads</h1><p>Jede Route als Reisebuch zum Ausdrucken, als Excel-Plan zum Weiterplanen am PC und als Karte für Google My Maps. Einfach antippen, die Datei wird gespeichert.</p></div></header>
-    <section class="section" style="padding-top:34px"><div class="wrap">${D.order.map((id) => { const v = D.v[id], items = dlItems(v); return items.length ? `<div class="dl-var"><h2><span class="letter-s">${esc(v.buchstabe)}</span><span>${v.id === 'a' ? '<small>Hauptroute</small>' : ''}${esc(v.titel)}</span></h2>${dlBtns(v, items)}</div>` : ''; }).join('')}
+    <section class="section" style="padding-top:34px"><div class="wrap"><a class="dl-band" href="#/reise" style="margin:0 0 36px"><span class="fi">${icon('route')}</span><span><b>Eure eigene Planung als PDF und Word</b><span>In „Meine Reiseplanung“ bekommt ihr euren aktuellen Stand: Reisebuch, Word-Gesamtplan, Unterkünfte, Transfers und Buchungen.</span></span><span class="go">Zur Reiseplanung ${icon('pfeil')}</span></a>${D.order.map((id) => { const v = D.v[id], items = dlItems(v); const rv = D.umgedreht?.[id] && D.v[D.umgedreht[id]], ri = rv ? dlItems(rv) : []; return items.length ? `<div class="dl-var"><h2><span class="letter-s">${esc(v.buchstabe)}</span><span>${v.id === 'a' ? '<small>Hauptroute</small>' : ''}${esc(v.titel)}</span></h2>${dlBtns(v, items)}${ri.length ? `<h3 class="dl-rev">${icon('route')}Andersherum: ${esc(rv.untertitel || rv.titel)}</h3>${dlBtns(rv, ri)}` : ''}</div>` : ''; }).join('')}
       ${MYMAPS}
-      <div class="note" style="margin-top:28px"><p><b>Wo landen die Dateien?</b> Am PC im Ordner „Downloads“. Am iPhone fragt Safari kurz nach, dann liegen sie in der App „Dateien“ unter „Downloads“; am Android-Handy in „Dateien“ oder „Downloads“.</p><p style="margin-top:8px">Euren eigenen, bearbeiteten Plan speichert ihr unter <a href="#/plan">„Mein Plan“</a> als Excel.</p></div>
+      <div class="note" style="margin-top:28px"><p><b>Wo landen die Dateien?</b> Am PC im Ordner „Downloads“. Am iPhone fragt Safari kurz nach, dann liegen sie in der App „Dateien“ unter „Downloads“; am Android-Handy in „Dateien“ oder „Downloads“.</p><p style="margin-top:8px">Eure eigene, angepasste Reise bekommt ihr unter <a href="#/reise">„Meine Reiseplanung“</a> als PDF und Word.</p></div>
     </div></section>${footer()}`;
 }
 function viewAnleitung(view) {
@@ -250,7 +263,7 @@ function viewAnleitung(view) {
       ${step(2, 'buch', 'Durchblättern', '<p>Mit „Reise durchblättern“ lest ihr die Route wie ein Buch: erst der Auftakt, dann jeder Ort und jeder Tag. Am Handy wischt ihr nach links und rechts, am PC nehmt ihr die Pfeiltasten oder die Pfeile unten. Über „Inhalt“ springt ihr direkt zu einem Tag.</p>')}
       ${step(3, 'karte', 'Die Karte', '<p>Jede Route hat eine Karte mit allen Hotspots. Tippt einen Punkt an: Dann seht ihr Foto, kurze Beschreibung und einen Knopf, der den Ort in Google Maps öffnet. Oben filtert ihr nach Natur, Tieren, Aussicht und mehr, „Vollbild“ macht die Karte groß. Auf jeder Tagesseite gibt es außerdem die Tagesroute in Google Maps.</p>')}
       ${step(4, 'zug', 'Züge, Busse und Boote', '<p>Bei jedem Tag steht unter „Unterwegs“, wie ihr weiterkommt, mit direkten Links zum Buchen. Was ihr vor der Reise reservieren solltet, steht bei jeder Route gesammelt unter „Vorab buchen“. Den Zeitplan von Weihnachten bis zum Abflug findet ihr unter „Gut zu wissen“ → „Reiseplanung Schritt für Schritt“.</p>', '<a class="btn btn-s btn-ghost" href="#/r/w/k-planung">Reiseplanung Schritt für Schritt</a>')}
-      ${step(5, 'plan', 'Plan übernehmen', '<p>Gefällt euch eine Route, tippt ihr auf „Plan übernehmen“. Dann wählt ihr euer Abflugdatum, und alle Tage bekommen ihr echtes Datum. Ihr könnt Programmpunkte abhaken oder streichen, eigene ergänzen und Notizen schreiben.</p><p>Der Plan wird nur in diesem Browser auf diesem Gerät gespeichert. Für den PC: „Excel“ tippen, dann habt ihr den ganzen Plan als Tabelle. Mit „Sicherung“ nehmt ihr ihn auf ein anderes Gerät mit.</p>', '<a class="btn btn-s" href="#/plan">Zu „Mein Plan“</a>')}
+      ${step(5, 'route', 'Meine Reiseplanung', '<p>Hier macht ihr aus einer Route eure eigene Reise. Ihr wählt die Route, zum Beispiel Variante A, und die Richtung: wie vorgeschlagen oder umgedreht. Wer schon Flüge hat, trägt sie ein.</p><p>Danach ist jeder Tag mit dem Vorschlag gefüllt. Bei jedem Programmpunkt gibt es <b>ⓘ</b> für mehr Infos, <b>Tauschen</b> für eine Alternative und den <b>Mülleimer</b> zum Entfernen. Unten am Tag fügt ihr mit <b>Hinzufügen</b> etwas dazu, am Griff mit den sechs Punkten ändert ihr die Reihenfolge. Uhrzeiten könnt ihr eintragen, müsst aber nicht. Mit <b>−</b> und <b>+</b> neben jedem Ort bleibt ihr länger oder kürzer.</p><p>Unter <b>Prüfen</b> rechnet die Seite Wegezeiten nach und zeigt Umwege oder zu volle Tage. Unter <b>PDF und Word</b> holt ihr euch den aktuellen Stand: als schönes Reisebuch, als Word-Gesamtplan oder als einzelne Übersichten für Unterkünfte, Transfers und Buchungen.</p><p>Alles wird bei jeder Änderung automatisch auf diesem Gerät gespeichert. Für ein anderes Gerät gibt es „Link kopieren“ und die Sicherungsdatei. Überall hilft der Knopf <b>Hilfe</b>.</p>', '<a class="btn btn-s" href="#/reise">Zur Reiseplanung</a>')}
       ${step(6, 'download', 'PDFs und Downloads', '<p>Oben rechts ist immer der Knopf „PDFs“. Dort gibt es jede Route als Reisebuch zum Ausdrucken, als Excel-Plan und als Karte für Google My Maps. Die PDFs enthalten alles, was auch hier steht.</p>', '<a class="btn btn-s" href="#/downloads">Zu den Downloads</a>')}
       ${step(7, 'info', 'Anmelden und Abmelden', '<p>Mit „Auf diesem Gerät merken“ müsst ihr das Passwort nur einmal eingeben. Auf einem fremden Gerät lasst ihr das Häkchen weg. Abmelden geht ganz unten auf jeder Seite.</p><p>Tipp fürs Handy: Im Browser „Zum Home-Bildschirm“ wählen, dann habt ihr die Reise wie eine App.</p>')}
     </ol>
@@ -264,7 +277,8 @@ function viewVariante(view, v, sub) {
   view.innerHTML = `<section class="hero">${pic(heroFoto(v), { eager: true, credit: true })}<div class="hero-in">
       <p class="eyebrow eyebrow-light">Variante ${esc(v.buchstabe)}${v.id === 'a' ? ' · Hauptroute' : ''}</p>
       <h1>${esc(v.titel)}</h1>${v.untertitel ? `<p class="sub">${esc(v.untertitel)}</p>` : ''}
-      <div class="btns">${firstDay || v.orte.length ? `<a class="btn btn-light" href="#/r/${v.id}/auftakt">${icon('buch')}Reise durchblättern</a>` : ''}<a class="btn btn-ghost" style="--fg:#fff" href="#/plan/${v.id}">${icon('plan')}Plan übernehmen</a>${state.D.files[v.id]?.pdf ? `<button type="button" class="btn btn-ghost" style="--fg:#fff" data-dl="${v.id}:pdf">${icon('download')}<b>PDF herunterladen</b></button>` : ''}</div>
+      <div class="btns">${firstDay || v.orte.length ? `<a class="btn btn-light" href="#/r/${v.id}/auftakt">${icon('buch')}Reise durchblättern</a>` : ''}<a class="btn btn-red" href="#/reise/neu/${v.id}">${icon('route')}Als Reiseplanung übernehmen</a>${state.D.files[v.id]?.pdf ? `<button type="button" class="btn btn-ghost" style="--fg:#fff" data-dl="${v.id}:pdf">${icon('download')}<b>PDF herunterladen</b></button>` : ''}</div>
+      ${richtungLink(v)}
     </div><span class="scroll-cue" aria-hidden="true"></span></section>
     <section class="section"><div class="wrap"><div class="intro-grid">
       <div class="rv">${v.teaser ? `<p class="lead" style="font-size:1.45rem">${inline(v.teaser)}</p>` : ''}
@@ -280,7 +294,7 @@ function viewVariante(view, v, sub) {
       <div class="strip">${v.orte.map((o, i) => { const pg = v.tage.find((t) => t.ort === o.id); return `<a class="ortcard rv" href="#/r/${v.id}/${o.einleitung || o.foto ? `ort-${o.id}` : pg ? `tag-${pg.nr}` : 'auftakt'}">${pic(o.foto, { sizes: '(min-width:720px) 33vw, 82vw' })}<div class="ortcard-in"><span class="n">${o.abstecher ? 'Abstecher' : `${String(o.nr).padStart(2, '0')}${nightsLabel(o) ? ` · ${nightsLabel(o)}` : ''}`}</span><h3>${esc(o.name)}</h3>${o.einleitung ? `<p>${esc(o.einleitung.split(/\n\s*\n/)[0])}</p>` : ''}</div></a>`; }).join('')}</div></div></section>` : ''}
     ${v.tage.length ? `<section class="section"><div class="wrap narrow"><div class="section-head rv"><p class="eyebrow">Tag für Tag</p><h2>Der Ablauf</h2><p class="muted">${v.beispieltermin.abflug ? `Wochentage nach dem Beispieltermin mit Abflug ${esc(v.beispieltermin.abflug)}.` : ''}</p></div>
       <ul class="days rv">${v.tage.map((t) => { const o = v.ortById[t.ort]; const headRow = o && o.id !== lastOrt ? `<li class="ort-head">${esc(o.name)}</li>` : ''; lastOrt = o?.id; const d = tagDatum(v, t); return `${headRow}<li><a href="#/r/${v.id}/tag-${t.nr}"><span class="d">${t.nr}<small>${esc(t.wochentag || fmtDate(d).slice(0, 2))}</small></span><span class="t">${esc(t.titel || `Tag ${t.nr}`)}</span>${icon('pfeil')}</a></li>`; }).join('')}</ul>
-      <div class="btns" style="margin-top:28px"><a class="btn" href="#/r/${v.id}/auftakt">${icon('buch')}Reise durchblättern</a><a class="btn btn-ghost" href="#/plan/${v.id}">${icon('plan')}Plan übernehmen</a></div></div></section>` : ''}
+      <div class="btns" style="margin-top:28px"><a class="btn" href="#/r/${v.id}/auftakt">${icon('buch')}Reise durchblättern</a><a class="btn btn-ghost" href="#/reise/neu/${v.id}">${icon('route')}Als Reiseplanung übernehmen</a></div></div></section>` : ''}
     ${v.vorab_buchen.length || v.nicht_selbst.length ? `<section class="section"><div class="wrap narrow"><div class="section-head rv"><p class="eyebrow">Vor der Reise</p><h2>Vorab buchen</h2></div>${vorabHtml(v)}</div></section>` : ''}
     ${downloads(v)}
     ${footer()}`;
@@ -292,6 +306,14 @@ function viewVariante(view, v, sub) {
     if (!map) $('#mapfull').remove();
     if (sub === 'karte') $('#karte').scrollIntoView();
   }, 0);
+}
+function richtungLink(v) {
+  const D = state.D;
+  const other = v.umgedreht || D.umgedreht?.[v.id];
+  const o = other && D.v[other];
+  if (!o) return '';
+  const st = (x) => { const a = x.orte.filter((y) => y.naechte > 0 && !y.abstecher); return `${a[0]?.name} → ${a[a.length - 1]?.name}`; };
+  return `<p class="hero-help"><a href="#/v/${o.id}">${icon('route')}${v.umgedreht ? `Wie vorgeschlagen ansehen: ${esc(st(o))}` : `Andersherum ansehen: ${esc(st(o))}`}</a></p>`;
 }
 function vorabHtml(v) {
   return `${v.vorab_buchen.length ? `<ul class="check-list">${v.vorab_buchen.map((b) => `<li><span class="box" aria-hidden="true"></span><div><b>${esc(b.was)}</b><span>${esc([b.wann, b.wo].filter(Boolean).join(' · '))}</span>${b.url ? `<div class="linkrow">${linkBtn({ url: b.url, label: b.url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') })}</div>` : ''}</div></li>`).join('')}</ul>` : ''}
@@ -397,7 +419,7 @@ function renderPage(p, v, ctx, pages, idx) {
     const all = Object.entries(D.fotos).filter(([, f]) => f && (f.autor || f.lizenz || f.quelle));
     return `<div class="pg pg-wide"><p class="eyebrow">Anhang</p><h1>Bildnachweis</h1><p class="muted">Alle Fotos stehen unter freien Lizenzen. Herzlichen Dank an die Fotografinnen und Fotografen.</p>
       ${all.length ? `<div class="credits">${all.map(([n, f]) => `<figure>${pic(n, { sizes: '200px', alt: '' })}<span>${esc(f.caption)}</span><br>${f.url ? `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(creditLine(f) || 'Quelle')}</a>` : esc(creditLine(f))}${f.lizenz_url ? ` · <a href="${esc(f.lizenz_url)}" target="_blank" rel="noopener">Lizenz</a>` : ''}</figure>`).join('')}</div>` : '<p class="muted">Noch keine Bildnachweise hinterlegt.</p>'}
-      ${v ? `<div class="end-cta"><h2>Gute Reise!</h2><p>Chúc thượng lộ bình an.</p><div class="btns"><a class="btn btn-light" href="#/plan/${v.id}">${icon('plan')}Plan übernehmen</a>${state.D.files[v.id]?.pdf ? `<button type="button" class="btn btn-ghost" style="--fg:#fff" data-dl="${v.id}:pdf">${icon('download')}<b>PDF herunterladen</b></button>` : ''}<a class="btn btn-ghost" style="--fg:#fff" href="#/v/${v.id}">Zur Übersicht</a></div></div>` : ''}</div>`;
+      ${v ? `<div class="end-cta"><h2>Gute Reise!</h2><p>Chúc thượng lộ bình an.</p><div class="btns"><a class="btn btn-light" href="#/reise/neu/${v.id}">${icon('route')}Als Reiseplanung übernehmen</a>${state.D.files[v.id]?.pdf ? `<button type="button" class="btn btn-ghost" style="--fg:#fff" data-dl="${v.id}:pdf">${icon('download')}<b>PDF herunterladen</b></button>` : ''}<a class="btn btn-ghost" style="--fg:#fff" href="#/v/${v.id}">Zur Übersicht</a></div></div>` : ''}</div>`;
   }
   return '';
 }
